@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מחשבון שיפוצים - מערכת הצעות מחיר</title>
+
+  <!-- React 18 UMD -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+  <!-- Babel (for JSX in a single HTML file) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700&display=swap');
+    body { font-family: 'Heebo', sans-serif; background-color: #f3f4f6; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background-color: white; -webkit-print-color-adjust: exact; }
+      .print-only { display: block; }
+      .shadow-xl, .shadow-md, .shadow-sm { box-shadow: none !important; border: 1px solid #ddd; }
+      @page { margin: 1cm; size: A4; }
+      ::-webkit-scrollbar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef, useEffect } = React;
+
+    // --- קטלוג נתונים ברירת מחדל ---
+    const DEFAULT_CATALOG = {
+    preliminary: {
+        label: "00. התארגנות ואתר",
+        items: [
+            {
+                id: "pre1",
+                name: "התארגנות ראשונית",
+                unit: "קומפלט",
+                variations: [
+                    { name: "גידור אתר (גדר פח איסכורית)", price: 3500 },
+                    { name: "שירותים כימיים (לחודש)", price: 450 },
+                    { name: "חיבור חשמל זמני (מונה)", price: 2500 },
+                    { name: "חיבור מים זמני", price: 1500 },
+                    { name: "שלט אתר (לפי חוק)", price: 400 }
+                ]
+            },
+            {
+                id: "pre2",
+                name: "בטיחות ופיגומים",
+                unit: "מ\"ר/קומפלט",
+                variations: [
+                    { name: "פיגום זקיפים תקני (מ\"ר לחודש)", price: 45 },
+                    { name: "רשת צל/יוטה לפיגום (מ\"ר)", price: 15 },
+                    { name: "מעקות בטיחות זמניים (מטר רץ)", price: 80 }
+                ]
+            }
+        ]
+    },
+    earthworks: {
+        label: "01. עבודות עפר וביסוס",
+        items: [
+            {
+                id: "ew1",
+                name: "חפירה ופינוי",
+                unit: "מ\"ק",
+                variations: [
+                    { name: "חפירה באדמה רכה (באגר)", price: 45 },
+                    { name: "חציבה בסלע (פטיש)", price: 120 },
+                    { name: "פינוי עודפי עפר למטמנה מורשית", price: 85 },
+                    { name: "מילוי חוזר (מצע נברר)", price: 60 }
+                ]
+            },
+            {
+                id: "ew2",
+                name: "כלונסאות (קידוח ויציקה)",
+                unit: "מטר רץ",
+                variations: [
+                    { name: "כלונס קוטר 40 ס\"מ", price: 140 },
+                    { name: "כלונס קוטר 50 ס\"מ", price: 180 },
+                    { name: "כלונס קוטר 60 ס\"מ", price: 220 },
+                    { name: "כלונס מיקרופייל (לקרקע קשה)", price: 450 },
+                    { name: "חציבה ויישור ראשי כלונס (Sleg)", price: 150 }
+                ]
+            },
+            {
+                id: "ew3",
+                name: "בטון רזה ובדיקות",
+                unit: "מ\"ק/יח'",
+                variations: [
+                    { name: "יציקת בטון רזה מתחת ליסודות (5-10 ס\"מ)", price: 550 },
+                    { name: "בדיקה סונית לכלונס (מעבדה)", price: 450 },
+                    { name: "בדיקת אל-הרס (אולטראסונית)", price: 600 }
+                ]
+            },
+             {
+                id: "ew4",
+                name: "ברזל לכלונסאות",
+                unit: "ק\"ג/טון",
+                variations: [
+                    { name: "אספקה ועיבוד ברזל זיון (לק\"ג)", price: 6.5 },
+                    { name: "החדרת כלובי זיון (ליחידה)", price: 150 }
+                ]
+            }
+        ]
+    },
+    demolition: {
+        label: "02. הריסות ופינוי (שיפוץ)",
+        items: [
+            {
+                id: "d1",
+                name: "הריסת קירות ומחיצות",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "קיר בלוקים עד 10 ס\"מ", price: 120 },
+                    { name: "קיר בלוקים מעל 15 ס\"מ", price: 180 },
+                    { name: "קיר בטון (ניסור יהלום)", price: 450 },
+                    { name: "קיר גבס (כולל קונסטרוקציה)", price: 60 }
+                ]
+            },
+            {
+                id: "d2",
+                name: "פירוקים שונים",
+                unit: "מ\"ר/יח'",
+                variations: [
+                    { name: "פירוק ריצוף קיים (כולל מילוי)", price: 90 },
+                    { name: "פירוק חיפוי קרמיקה קירות", price: 100 },
+                    { name: "פירוק משקופים ודלתות (ליח')", price: 150 },
+                    { name: "פירוק ארונות מטבח/קיר (ליח')", price: 450 },
+                    { name: "פירוק כלים סניטריים (ליח')", price: 120 }
+                ]
+            },
+            {
+                id: "d3",
+                name: "פינוי פסולת",
+                unit: "יח'",
+                variations: [
+                    { name: "מכולה 8 קוב (כולל אגרה ושינוע)", price: 1400 },
+                    { name: "שרוול לפינוי פסולת (לקומה)", price: 800 },
+                    { name: "פינוי ידני (סבלות) בשקים (לבלה)", price: 350 }
+                ]
+            }
+        ]
+    },
+    skeleton: {
+        label: "03. עבודות שלד ובטון",
+        items: [
+            {
+                id: "sk1",
+                name: "יסודות ורצפות",
+                unit: "מ\"ק/מ\"ר",
+                variations: [
+                    { name: "יציקת קורות קשר (מ\"ק)", price: 1800 },
+                    { name: "יציקת רצפה תלויה (מ\"ר)", price: 450 },
+                    { name: "יציקת רצפה על מילוי (מ\"ר)", price: 350 },
+                    { name: "ארגזי פוליסטירון (קלקר) לבידוד (מ\"ר)", price: 80 }
+                ]
+            },
+            {
+                id: "sk2",
+                name: "עמודים ותקרות",
+                unit: "מ\"ק/מ\"ר",
+                variations: [
+                    { name: "יציקת עמודים (מ\"ק)", price: 2200 },
+                    { name: "יציקת תקרה מקשית (מ\"ר)", price: 550 },
+                    { name: "יציקת תקרה צלעות (כולל בלוקים) (מ\"ר)", price: 480 }
+                ]
+            },
+            {
+                id: "sk3",
+                name: "ממ\"ד (מרחב מוגן)",
+                unit: "קומפלט/מ\"ר",
+                variations: [
+                    { name: "תוספת לממ\"ד תקני (קירות 25-30 ס\"מ) (מ\"ק)", price: 2500 },
+                    { name: "סט מסגרות ממ\"ד (דלת+חלון+צינורות)", price: 6500 },
+                    { name: "התקנת מערכת סינון אב\"כ (הכנה)", price: 800 }
+                ]
+            },
+             {
+                id: "sk4",
+                name: "מדרגות",
+                unit: "מטר רץ",
+                variations: [
+                    { name: "יציקת מדרגות טרפזיות (כולל טפסנות)", price: 400 },
+                    { name: "יציקת מדרגות ישרות", price: 300 }
+                ]
+            }
+        ]
+    },
+    masonry: {
+        label: "04. עבודות בניה",
+        items: [
+            {
+                id: "mas1",
+                name: "בניית קירות חוץ",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "בלוק פומיס 22 (בידוד משופר)", price: 280 },
+                    { name: "בלוק איטונג 22", price: 300 },
+                    { name: "בלוק שחור 20", price: 240 }
+                ]
+            },
+            {
+                id: "mas2",
+                name: "בניית מחיצות פנים",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "בלוק שחור 10 ס\"מ", price: 180 },
+                    { name: "בלוק איטונג 10 ס\"מ", price: 220 },
+                    { name: "בלוק שחור 7 ס\"מ", price: 170 }
+                ]
+            },
+            {
+                id: "mas3",
+                name: "אלמנטים שונים",
+                unit: "מטר רץ",
+                variations: [
+                    { name: "יציקת חגורות בטון (מעל/מתחת פתחים)", price: 120 },
+                    { name: "ביטון משקופים עיוורים", price: 80 }
+                ]
+            }
+        ]
+    },
+    sealing: {
+        label: "05. איטום ובידוד",
+        items: [
+            {
+                id: "seal1",
+                name: "איטום תת קרקעי",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "איטום יסודות בחומר ביטומני", price: 85 },
+                    { name: "יריעות ניקוז והגנה (פז-קל)", price: 45 }
+                ]
+            },
+            {
+                id: "seal2",
+                name: "איטום חדרים רטובים",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "איטום רצפה חומר ביטומני משחתי", price: 120 },
+                    { name: "איטום קירות בחומר צמנטי (סיקה)", price: 140 },
+                    { name: "יציקת רולקות בטון (מטר רץ)", price: 60 }
+                ]
+            },
+            {
+                id: "seal3",
+                name: "איטום גגות ומרפסות",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "יריעות ביטומניות 5 מ\"מ (תקני)", price: 110 },
+                    { name: "שכבת יריעות כפולה (מפרט מחמיר)", price: 180 },
+                    { name: "בידוד תרמי (לוחות קלקר/פוליפאן)", price: 60 },
+                    { name: "בטקל לשיפועים (כולל מדה)", price: 90 }
+                ]
+            }
+        ]
+    },
+    plaster: {
+        label: "06. טיח וצבע",
+        items: [
+            {
+                id: "pl1",
+                name: "טיח פנים",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "טיח שחור וטיח לבן (מיושר)", price: 140 },
+                    { name: "טיח תרמי (לקירות חוץ מבפנים)", price: 180 },
+                    { name: "תיקוני טיח כלליים (פאושלי)", price: 3500 }
+                ]
+            },
+            {
+                id: "pl2",
+                name: "טיח חוץ",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "מערכת טיח חוץ קומפלט (הרבצה+מיישר)", price: 180 },
+                    { name: "שליכט צבעוני אקרילי (כולל יסוד)", price: 130 },
+                    { name: "שליכט מינרלי", price: 150 },
+                    { name: "פיגום לטיח חוץ", price: 40 }
+                ]
+            },
+            {
+                id: "pl3",
+                name: "עבודות צבע",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "צביעת קירות אקרילי (סופרקריל/נירלט)", price: 45 },
+                    { name: "צביעת תקרה (פוליסיד)", price: 50 },
+                    { name: "שפכטל אמריקאי (החלקת קירות - 2 שכבות)", price: 120 }
+                ]
+            }
+        ]
+    },
+    flooring: {
+        label: "07. ריצוף וחיפוי",
+        items: [
+            {
+                id: "fl1",
+                name: "ריצוף פנים",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "ריצוף 60/60 או 80/80 (על סומסום)", price: 150 },
+                    { name: "ריצוף 100/100 ומעלה", price: 190 },
+                    { name: "ריצוף דמוי פרקט (אריחים ארוכים)", price: 180 },
+                    { name: "הדבקת ריצוף על ריצוף קיים", price: 120 }
+                ]
+            },
+            {
+                id: "fl2",
+                name: "חיפוי וחדרים רטובים",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "חיפוי קירות אמבטיה/שירותים", price: 160 },
+                    { name: "פסיפס/דקור", price: 250 }
+                ]
+            },
+            {
+                id: "fl3",
+                name: "השלמות ריצוף",
+                unit: "מטר רץ",
+                variations: [
+                    { name: "התקנת פנלים (כולל חומר)", price: 40 },
+                    { name: "ספי שיש לחלונות/דלתות", price: 220 },
+                    { name: "רובה אקרילית (קומפלט לדירה)", price: 2000 }
+                ]
+            }
+        ]
+    },
+    gypsum: {
+        label: "08. עבודות גבס",
+        items: [
+            {
+                id: "gy1",
+                name: "קירות גבס",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "מחיצה סטנדרט (7/10 ס\"מ, בידוד צמר)", price: 220 },
+                    { name: "מחיצה עמידה למים (לוח ירוק)", price: 250 },
+                    { name: "מחיצה עמידה לאש (לוח ורוד)", price: 280 }
+                ]
+            },
+            {
+                id: "gy2",
+                name: "תקרות ועיצובים",
+                unit: "מ\"ר/מ\"א",
+                variations: [
+                    { name: "תקרה פריקה (אריחים מינרליים 60/60)", price: 160 },
+                    { name: "תקרת גבס רציפה (הנמכה)", price: 190 },
+                    { name: "סינר גבס למזגן (מטר רץ)", price: 180 },
+                    { name: "ניתוק תקרה (פרופיל ניתוק) (מטר רץ)", price: 60 }
+                ]
+            }
+        ]
+    },
+    plumbing: {
+        label: "09. אינסטלציה וביוב",
+        items: [
+            {
+                id: "pb1",
+                name: "נקודות מים וביוב פנים",
+                unit: "יח'",
+                variations: [
+                    { name: "נקודת מים (SP/Pex) חמים/קרים", price: 1100 },
+                    { name: "נקודת דלוחין (ניקוז)", price: 750 },
+                    { name: "נקודת ניקוז למזגן", price: 450 },
+                    { name: "התקנת מיכל הדחה סמוי (ניאגרה)", price: 900 }
+                ]
+            },
+            {
+                id: "pb2",
+                name: "ביוב חוץ ותשתיות",
+                unit: "יח'/מ\"א",
+                variations: [
+                    { name: "שוחת ביוב בטון 60 (קומפלט)", price: 2500 },
+                    { name: "שוחת ביוב פלסטיק \"חופית\" (חצר)", price: 1800 },
+                    { name: "קו ביוב ראשי 4 צול (מטר רץ)", price: 250 },
+                    { name: "התקנת מרכזיית מים (מניפולד) ראשית", price: 1500 },
+                    { name: "בדיקת לחץ לצנרת (לפני ריצוף)", price: 800 }
+                ]
+            },
+            {
+                id: "pb3",
+                name: "התקנת כלים סניטריים",
+                unit: "יח'",
+                variations: [
+                    { name: "התקנת אסלה תלויה", price: 350 },
+                    { name: "התקנת ארון אמבטיה וכיור", price: 450 },
+                    { name: "התקנת ברזים (פרח/קיר)", price: 250 },
+                    { name: "התקנת מקלחון", price: 400 }
+                ]
+            }
+        ]
+    },
+    electrical: {
+        label: "10. חשמל ותקשורת",
+        items: [
+            {
+                id: "el1",
+                name: "נקודות חשמל",
+                unit: "יח'",
+                variations: [
+                    { name: "נקודה רגילה (שקע/מאור)", price: 250 },
+                    { name: "נקודת כוח (מזגן/דוד/מכונה)", price: 350 },
+                    { name: "נקודת תלת-פאזי (כיריים/מזגן)", price: 550 },
+                    { name: "נקודת מוגנת מים (חוץ/אמבטיה)", price: 380 },
+                    { name: "מפסק מחליף/צלב", price: 320 }
+                ]
+            },
+            {
+                id: "el2",
+                name: "תקשורת ומתח נמוך",
+                unit: "יח'",
+                variations: [
+                    { name: "נקודת תקשורת/רשת (CAT6)", price: 280 },
+                    { name: "נקודת TV", price: 280 },
+                    { name: "הכנה לרמקולים/קולנוע ביתי", price: 200 },
+                    { name: "נקודת אינטרקום", price: 450 }
+                ]
+            },
+            {
+                id: "el3",
+                name: "לוחות ותשתיות",
+                unit: "קומפלט",
+                variations: [
+                    { name: "לוח חשמל ראשי (כולל אביזרים)", price: 3500 },
+                    { name: "הארקת יסוד (ריתוך פלח לזיון)", price: 1800 },
+                    { name: "ביקורת חברת חשמל (טופס 4)", price: 2000 }
+                ]
+            }
+        ]
+    },
+    hvac: {
+        label: "11. מיזוג אוויר",
+        items: [
+            {
+                id: "ac1",
+                name: "הכנות צנרת",
+                unit: "מטר רץ",
+                variations: [
+                    { name: "צנרת נחושת מבודדת (מזגן עילי)", price: 120 },
+                    { name: "צנרת נחושת (מזגן מיני מרכזי)", price: 160 },
+                    { name: "חציבה בקיר לצנרת", price: 80 }
+                ]
+            },
+            {
+                id: "ac2",
+                name: "התקנות",
+                unit: "יח'",
+                variations: [
+                    { name: "התקנת מזגן עילי 1-1.5 כ\"ס", price: 700 },
+                    { name: "התקנת מזגן עילי גדול", price: 900 },
+                    { name: "התקנת מיני מרכזי (כולל שרשורים)", price: 2500 },
+                    { name: "התקנת דמפר (מנוע לתריס)", price: 600 }
+                ]
+            }
+        ]
+    },
+    aluminum: {
+        label: "12. אלומיניום ומסגרות",
+        items: [
+            {
+                id: "al1",
+                name: "חלונות ותריסים",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "חלון הזזה (סדרה 7000 קלאסי)", price: 1100 },
+                    { name: "חלון דריי-קיפ (פתיחה כפולה)", price: 1400 },
+                    { name: "חלון מג'יק קליל (בלגי)", price: 1600 },
+                    { name: "תריס גלילה חשמלי (שלב אור)", price: 950 },
+                    { name: "רשת גלילה נגד יתושים", price: 450 }
+                ]
+            },
+            {
+                id: "al2",
+                name: "מסגרות ברזל",
+                unit: "מטר רץ/מ\"ר",
+                variations: [
+                    { name: "סורג ישר (מגולוון וצבוע)", price: 550 },
+                    { name: "סורג בטן (מגולוון וצבוע)", price: 650 },
+                    { name: "מעקה מדרגות פנים (נפחות)", price: 900 },
+                    { name: "שער כניסה לחצר (מ\"ר)", price: 1500 }
+                ]
+            }
+        ]
+    },
+    carpentry: {
+        label: "13. נגרות ומטבחים",
+        items: [
+            {
+                id: "cp1",
+                name: "ארונות מטבח",
+                unit: "מטר רץ",
+                variations: [
+                    { name: "ארונות גוף סנדוויץ' + דלתות פורמייקה", price: 1800 },
+                    { name: "ארונות גוף סנדוויץ' + דלתות צבע (אפוקסי)", price: 2500 },
+                    { name: "ארונות עליונים (קלפות)", price: 1500 }
+                ]
+            },
+            {
+                id: "cp2",
+                name: "משטחי שיש",
+                unit: "מטר רץ",
+                variations: [
+                    { name: "משטח שיש קיסר סטנדרט", price: 1200 },
+                    { name: "משטח גרניט פורצלן", price: 1600 },
+                    { name: "התקנת קנט אחורי (מגן מים)", price: 150 }
+                ]
+            },
+            {
+                id: "cp3",
+                name: "ארונות אמבטיה",
+                unit: "יח'",
+                variations: [
+                    { name: "ארון תלוי 60-80 ס\"מ כולל משטח", price: 1800 },
+                    { name: "ארון עומד 100-120 ס\"מ כולל משטח", price: 2500 }
+                ]
+            }
+        ]
+    },
+    doors: {
+        label: "14. דלתות חוץ ופנים",
+        items: [
+            {
+                id: "dr1",
+                name: "דלתות פנים",
+                unit: "יח'",
+                variations: [
+                    { name: "דלת פנים פולימר עמידה במים (קומפלט)", price: 1600 },
+                    { name: "דלת פנים למינטו (סטנדרט)", price: 1300 },
+                    { name: "דלת הזזה לתוך כיס (כולל הכנה)", price: 2200 }
+                ]
+            },
+            {
+                id: "dr2",
+                name: "דלתות כניסה",
+                unit: "יח'",
+                variations: [
+                    { name: "דלת פלדה מעוצבת", price: 4500 },
+                    { name: "דלת אש (למחסן/מדרגות)", price: 2200 }
+                ]
+            }
+        ]
+    },
+    development: {
+        label: "15. פיתוח חוץ וגינון",
+        items: [
+            {
+                id: "dev1",
+                name: "משטחים ושבילים",
+                unit: "מ\"ר",
+                variations: [
+                    { name: "יציקת בטון מוחלק (הליקופטר)", price: 300 },
+                    { name: "יציקת בטון מוטבע (בומנייט)", price: 380 },
+                    { name: "ריצוף חוץ אבן משתלבת", price: 220 },
+                    { name: "אבני שפה (מטר רץ)", price: 90 }
+                ]
+            },
+            {
+                id: "dev2",
+                name: "גינון והשקיה",
+                unit: "מ\"ר/קומפלט",
+                variations: [
+                    { name: "מילוי אדמה גננית (חמרה) (מ\"ק)", price: 180 },
+                    { name: "דשא סינטטי איכותי (כולל תשתית)", price: 220 },
+                    { name: "מחשב השקיה (כולל ראש מערכת)", price: 1800 },
+                    { name: "פריסת צנרת השקיה וטפטוף (מ\"ר)", price: 35 }
+                ]
+            },
+            {
+                id: "dev3",
+                name: "קירות תמך וגדרות",
+                unit: "מ\"ר/מ\"א",
+                variations: [
+                    { name: "קיר בטון יצוק (גדר)", price: 800 },
+                    { name: "גדר קלה (אלומיניום/עץ)", price: 650 },
+                    { name: "שליכט צבעוני לחומה", price: 140 }
+                ]
+            }
+        ]
+    }
+};
+
+    // --- קבועי ברירת מחדל (יוחלפו בעת שמירת קובץ נייד) ---
+    const DEFAULT_BRANDING = {
+      companyName: 'כהן אברהם בנייה בע"מ',
+      phone: '052-332-0145',
+      email: 'cohenyakov@012.net.il',
+      logoUrl: "",
+      creatorName: 'לכהן אברהם בנייה בע"מ 2025',
+      rightsText: "כל הזכויות שמורות",
+    };
+
+    // במקום lucide-react (שדורש build), משתמשים באייקונים פשוטים (אימוג'י)
+    const Icon = ({ name, size = 20, className }) => {
+      const map = {
+        Plus: "➕",
+        Trash2: "🗑️",
+        Save: "💾",
+        Share2: "📤",
+        Printer: "🖨️",
+        Hammer: "🔨",
+        Calculator: "🧮",
+        FileText: "📄",
+        ChevronDown: "▾",
+        ChevronUp: "▴",
+        Database: "🗄️",
+        Download: "⬇️",
+        Upload: "⬆️",
+        AlertCircle: "⚠️",
+        Settings: "⚙️",
+        Phone: "📞",
+        Mail: "✉️",
+        Globe: "🌐",
+        Edit3: "✏️",
+        Image: "🖼️",
+        X: "✖️",
+        FileDown: "📥",
+        RotateCcw: "🔄",
+      };
+      const emoji = map[name] || "";
+      const style = { fontSize: Math.max(12, Math.round(size * 0.9)) + "px", lineHeight: 1 };
+      return <span className={className} style={style} aria-hidden="true">{emoji}</span>;
+    };
+
+    function App() {
+      // השתמש במפתחות חדשים כדי למנוע טעינת נתונים ישנים
+      const [catalog, setCatalog] = useState(() => {
+        const saved = localStorage.getItem('construction_catalog_v2');
+        try { return saved ? JSON.parse(saved) : DEFAULT_CATALOG; } catch { return DEFAULT_CATALOG; }
+      });
+
+      const [branding, setBranding] = useState(() => {
+        const saved = localStorage.getItem('construction_branding_v2');
+        try { return saved ? JSON.parse(saved) : DEFAULT_BRANDING; } catch { return DEFAULT_BRANDING; }
+      });
+
+      const [selectedCategory, setSelectedCategory] = useState("");
+      const [selectedItem, setSelectedItem] = useState(null);
+      const [selectedVariation, setSelectedVariation] = useState(null);
+      const [quantity, setQuantity] = useState(1);
+      const [customPrice, setCustomPrice] = useState("");
+      const [isNewCategory, setIsNewCategory] = useState(false);
+      const [newCategoryName, setNewCategoryName] = useState("");
+      const [isNewItem, setIsNewItem] = useState(false);
+      const [newItemName, setNewItemName] = useState("");
+      const [newItemUnit, setNewItemUnit] = useState("יח'");
+      const [isNewVariation, setIsNewVariation] = useState(false);
+      const [newVariationName, setNewVariationName] = useState("");
+      const [quoteItems, setQuoteItems] = useState([]);
+      const [customerName, setCustomerName] = useState("");
+      const [projectAddress, setProjectAddress] = useState("");
+      const [showCatalogManager, setShowCatalogManager] = useState(false);
+      const [showBrandingSettings, setShowBrandingSettings] = useState(false);
+      const [searchTerm, setSearchTerm] = useState("");
+
+      const fileInputRef = useRef(null);
+      const currentCategory = !isNewCategory && selectedCategory ? catalog[selectedCategory] : null;
+
+      const norm = (s) => (s || "").toString().toLowerCase();
+      const search = norm(searchTerm).trim();
+      const filteredCategoryKeys = Object.keys(catalog).filter((key) => {
+        if (!search) return true;
+        const cat = catalog[key];
+        if (norm(cat.label).includes(search)) return true;
+        return (cat.items || []).some((it) => norm(it.name).includes(search) || (it.variations || []).some((v) => norm(v.name).includes(search)));
+      });
+      const filteredItems = currentCategory ? (currentCategory.items || []).filter((it) => {
+        if (!search) return true;
+        return norm(it.name).includes(search) || (it.variations || []).some((v) => norm(v.name).includes(search));
+      }) : [];
+
+      useEffect(() => {
+        localStorage.setItem('construction_branding_v2', JSON.stringify(branding));
+      }, [branding]);
+
+      useEffect(() => {
+        localStorage.setItem('construction_catalog_v2', JSON.stringify(catalog));
+      }, [catalog]);
+
+      const handleCategoryChange = (e) => {
+        const value = e.target.value;
+        if (value === "NEW_CATEGORY") {
+          setIsNewCategory(true);
+          setSelectedCategory("NEW_CATEGORY");
+          setSelectedItem(null);
+          setSelectedVariation(null);
+          setIsNewItem(true);
+          setIsNewVariation(true);
+        } else {
+          setIsNewCategory(false);
+          setSelectedCategory(value);
+          setSelectedItem(null);
+          setSelectedVariation(null);
+          setIsNewItem(false);
+          setIsNewVariation(false);
+        }
+        setCustomPrice("");
+      };
+
+      const handleItemChange = (e) => {
+        const value = e.target.value;
+        if (value === "NEW_ITEM") {
+          setIsNewItem(true);
+          setSelectedItem({ id: "NEW", name: "פריט חדש" });
+          setSelectedVariation(null);
+          setIsNewVariation(true);
+        } else {
+          setIsNewItem(false);
+          const item = currentCategory.items.find((i) => i.id === value);
+          setSelectedItem(item);
+          setSelectedVariation(null);
+          setIsNewVariation(false);
+        }
+        setCustomPrice("");
+      };
+
+      const handleVariationChange = (e) => {
+        const value = e.target.value;
+        if (value === "NEW_VARIATION") {
+          setIsNewVariation(true);
+          setSelectedVariation({ name: "סוג חדש", price: 0 });
+          setCustomPrice("");
+        } else {
+          setIsNewVariation(false);
+          if (!selectedItem) return;
+          const variant = selectedItem.variations.find((v) => v.name === value);
+          setSelectedVariation(variant);
+          if (variant) setCustomPrice(variant.price);
+        }
+      };
+
+      const addItemToQuote = () => {
+        let isValid = false;
+        const categoryName = isNewCategory ? newCategoryName : (currentCategory ? currentCategory.label : "");
+        const itemName = isNewItem ? newItemName : (selectedItem ? selectedItem.name : "");
+        const variationName = isNewVariation ? newVariationName : (selectedVariation ? selectedVariation.name : "");
+        const itemUnit = isNewItem ? newItemUnit : (selectedItem ? selectedItem.unit : "יח'");
+        const price = parseFloat(customPrice);
+
+        if (categoryName && itemName && !Number.isNaN(price) && price >= 0 && quantity > 0) {
+          if (!isNewVariation && !variationName) isValid = false;
+          else isValid = true;
+        }
+        if (!isValid) {
+          const missing = [];
+          if (!categoryName) missing.push("קטגוריה");
+          if (!itemName) missing.push("פריט");
+          if (!isNewVariation && !variationName) missing.push("סוג");
+          if (Number.isNaN(price)) missing.push("מחיר");
+          if (!(quantity > 0)) missing.push("כמות");
+          alert("לא ניתן להוסיף: חסרים/שגויים: " + missing.join(", "));
+          return;
+        }
+
+        const newItem = {
+          id: Date.now(),
+          category: categoryName,
+          itemName,
+          variation: variationName,
+          unit: itemUnit,
+          quantity: parseFloat(quantity),
+          price,
+        };
+
+        setQuoteItems((prev) => [...prev, newItem]);
+
+        if (isNewItem || isNewCategory) {
+          setNewItemName("");
+          setNewVariationName("");
+          setCustomPrice("");
+          setQuantity(1);
+        } else {
+          setSelectedItem(null);
+          setSelectedVariation(null);
+          setQuantity(1);
+          setCustomPrice("");
+        }
+      };
+
+      const removeItem = (id) => setQuoteItems(quoteItems.filter((item) => item.id !== id));
+
+      const calculateTotal = () => quoteItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+      const handlePrint = () => window.print();
+
+      const handleCopyWhatsApp = () => {
+        let text = `*הצעת מחיר - ${customerName || 'לקוח'}*\n`;
+        text += `מאת: ${branding.companyName}\n`;
+        text += `כתובת: ${projectAddress}\n`;
+        text += `------------------\n`;
+        quoteItems.forEach((item) => {
+          text += `▫️ ${item.itemName} ${item.variation ? `(${item.variation})` : ''}\n`;
+          text += `   ${item.quantity} ${item.unit} x ₪${item.price} = ₪${(item.quantity * item.price).toLocaleString()}\n`;
+        });
+        text += `------------------\n`;
+        text += `*סה"כ לתשלום: ₪${calculateTotal().toLocaleString()}*`;
+        text += `\n(לפני מע"מ)`;
+        text += `\n\nלפרטים: ${branding.phone}`;
+        navigator.clipboard.writeText(text).then(() => alert("ההצעה הועתקה ללוח!"));
+      };
+
+      const exportToCSV = () => {
+        let csvContent = "data:text/csv;charset=utf-8,\uFEFFקטגוריה,שם הפריט,וריאציה,יחידת מידה,מחיר\n";
+        Object.keys(catalog).forEach((catKey) => {
+          catalog[catKey].items.forEach((item) => {
+            item.variations.forEach((v) => {
+              csvContent += `"${catalog[catKey].label}","${item.name}","${v.name}","${item.unit}",${v.price}\n`;
+            });
+          });
+        });
+        const link = document.createElement("a");
+        link.href = encodeURI(csvContent);
+        link.download = "מחירון_שיפוצים.csv";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      };
+
+      const importFromCSV = (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const text = e.target.result;
+          const lines = text.split('\n');
+          const newCatalog = {};
+
+          for (let i = 1; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line) continue;
+            const parts = line.match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g);
+            if (!parts || parts.length < 5) continue;
+            const cleanParts = parts.map((p) => p.replace(/^"|"$/g, '').trim());
+            const [categoryName, itemName, variationName, unit, priceStr] = cleanParts;
+            const catKey = categoryName;
+
+            if (!newCatalog[catKey]) {
+              newCatalog[catKey] = { label: categoryName, items: [] };
+            }
+
+            let item = newCatalog[catKey].items.find((i2) => i2.name === itemName);
+            if (!item) {
+              item = {
+                id: Date.now() + Math.random().toString(36).substr(2, 9),
+                name: itemName,
+                unit,
+                variations: [],
+              };
+              newCatalog[catKey].items.push(item);
+            }
+
+            item.variations.push({ name: variationName, price: parseFloat(priceStr) || 0 });
+          }
+
+          if (Object.keys(newCatalog).length > 0) {
+            setCatalog(newCatalog);
+            alert("המחירון נטען בהצלחה!");
+            setShowCatalogManager(false);
+          } else {
+            alert("לא נמצאו נתונים תקינים בקובץ.");
+          }
+        };
+        reader.readAsText(file);
+      };
+
+      const handleBrandingChange = (e) => setBranding({ ...branding, [e.target.name]: e.target.value });
+
+      const handleLogoUpload = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => setBranding((prev) => ({ ...prev, logoUrl: event.target.result }));
+        reader.readAsDataURL(file);
+      };
+
+      const handleResetDefaults = () => {
+        if (window.confirm("האם אתה בטוח שברצונך לאפס את כל ההגדרות והמחירון לברירת המחדל?")) {
+          setBranding(DEFAULT_BRANDING);
+          setCatalog(DEFAULT_CATALOG);
+          localStorage.removeItem('construction_branding_v2');
+          localStorage.removeItem('construction_catalog_v2');
+        }
+      };
+
+      const canAdd = () => {
+        const cat = isNewCategory ? newCategoryName : selectedCategory;
+        const item = isNewItem ? newItemName : selectedItem;
+        const vari = isNewVariation ? (newVariationName || " ") : selectedVariation;
+        const pr = customPrice !== "";
+        return cat && item && vari && pr && quantity > 0;
+      };
+
+      // --- "SAVE AS PORTABLE APP" FUNCTION ---
+      const handleSavePortableFile = () => {
+        const scripts = document.querySelectorAll('script[type="text/babel"]');
+        let scriptContent = "";
+        scripts.forEach((script) => {
+          if (script.textContent.includes('const DEFAULT_CATALOG')) scriptContent = script.textContent;
+        });
+
+        if (!scriptContent) {
+          alert("שגיאה: לא ניתן למצוא את קוד המקור.");
+          return;
+        }
+
+        let newScriptContent = scriptContent.replace(
+          /const DEFAULT_BRANDING = \{[\s\S]*?\};/,
+          `const DEFAULT_BRANDING = ${JSON.stringify(branding, null, 4)};`
+        );
+
+        newScriptContent = newScriptContent.replace(
+          /const DEFAULT_CATALOG = \{[\s\S]*?\};/,
+          `const DEFAULT_CATALOG = ${JSON.stringify(catalog, null, 4)};`
+        );
+
+        // Escape closing script tag to prevent breaking the HTML string
+        const safeScriptContent = newScriptContent.replace(/<\/script>/g, '<\\/script>');
+
+        const fullHtml = `<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${branding.companyName || 'מחשבון שיפוצים'} - מערכת הצעות מחיר</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"><\\/script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"><\\/script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"><\\/script>
+  <script src="https://cdn.tailwindcss.com"><\\/script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700&display=swap');
+    body { font-family: 'Heebo', sans-serif; background-color: #f3f4f6; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background-color: white; -webkit-print-color-adjust: exact; }
+      .shadow-xl, .shadow-md, .shadow-sm { box-shadow: none !important; border: 1px solid #ddd; }
+      @page { margin: 1cm; size: A4; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">\n${safeScriptContent}\n<\\/script>
+</body>
+</html>`;
+
+        const blob = new Blob([fullHtml], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = "מחשבון_שיפוצים_ממותג.html";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      };
+
+      return (
+        <div className="min-h-screen pb-10 bg-gray-100 print:bg-white font-sans text-right" dir="rtl">
+          <style>{`@media print { .no-print { display: none !important; } body { -webkit-print-color-adjust: exact; background-color: white !important; } @page { margin: 2cm; } }`}</style>
+
+          <header className="bg-blue-700 text-white p-4 shadow-md no-print">
+            <div className="max-w-4xl mx-auto flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Icon name="Hammer" />
+                <h1 className="text-xl font-bold">{branding.companyName} - מחירון</h1>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={() => setShowBrandingSettings(!showBrandingSettings)} className="text-sm bg-blue-600 hover:bg-blue-800 p-2 rounded-full transition">
+                  <Icon name="Settings" size={20} />
+                </button>
+                <button onClick={() => setShowCatalogManager(!showCatalogManager)} className="text-sm bg-blue-800 hover:bg-blue-900 px-3 py-1.5 rounded flex items-center gap-2 transition">
+                  <Icon name="Database" size={16} /> ניהול מחירון
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {showBrandingSettings && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 no-print p-4">
+              <div className="bg-white p-6 rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto relative">
+                <button onClick={() => setShowBrandingSettings(false)} className="absolute top-4 left-4 text-gray-400 hover:text-gray-600 p-1">
+                  <Icon name="X" size={24} />
+                </button>
+                <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
+                  <Icon name="Settings" className="text-blue-600" /> הגדרות עסק ומיתוג
+                </h3>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">שם החברה</label>
+                    <input type="text" name="companyName" value={branding.companyName} onChange={handleBrandingChange} className="w-full p-2 border rounded" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">טלפון</label>
+                    <input type="text" name="phone" value={branding.phone} onChange={handleBrandingChange} className="w-full p-2 border rounded" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">אימייל</label>
+                    <input type="text" name="email" value={branding.email} onChange={handleBrandingChange} className="w-full p-2 border rounded" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">לוגו העסק</label>
+                    <div className="space-y-2">
+                      <label className="cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-700 py-2 px-4 rounded-lg flex items-center gap-2 transition w-full justify-center border border-gray-300 border-dashed">
+                        <Icon name="Upload" size={18} /><span>בחר קובץ מהמחשב</span>
+                        <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+                      </label>
+                      <div className="text-center text-xs text-gray-400 font-medium">או הדבק קישור</div>
+                      <input type="text" name="logoUrl" value={branding.logoUrl} onChange={handleBrandingChange} placeholder="https://example.com/logo.png" className="w-full p-2 border rounded text-left text-sm" dir="ltr" />
+                      {branding.logoUrl && (
+                        <div className="mt-2 p-2 border rounded bg-gray-50 text-center">
+                          <p className="text-xs text-gray-500 mb-1">תצוגה מקדימה:</p>
+                          <img src={branding.logoUrl} alt="Logo Preview" className="h-16 mx-auto object-contain" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">זכויות יוצרים וקרדיט</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input type="text" name="rightsText" value={branding.rightsText} onChange={handleBrandingChange} className="w-full p-2 border rounded" placeholder="טקסט זכויות" />
+                      <input type="text" name="creatorName" value={branding.creatorName} onChange={handleBrandingChange} className="w-full p-2 border rounded" placeholder="שם היוצר" />
+                    </div>
+                  </div>
+                </div>
+                <button onClick={handleResetDefaults} className="mt-6 border border-red-500 text-red-500 font-bold py-2 px-4 rounded w-full hover:bg-red-50 flex items-center justify-center gap-2">
+                  <Icon name="RotateCcw" size={18} /> איפוס לברירת מחדל
+                </button>
+                <button onClick={() => setShowBrandingSettings(false)} className="mt-2 bg-blue-600 text-white font-bold py-2 px-4 rounded w-full hover:bg-blue-700">שמור וסגור</button>
+              </div>
+            </div>
+          )}
+
+          {showCatalogManager && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 no-print p-4">
+              <div className="bg-white p-6 rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto relative">
+                <button onClick={() => setShowCatalogManager(false)} className="absolute top-4 left-4 text-gray-400 hover:text-gray-600 p-1">
+                  <Icon name="X" size={24} />
+                </button>
+                <h3 className="text-xl font-bold mb-4">ניהול מחירון</h3>
+                <div className="space-y-3">
+                  <button onClick={exportToCSV} className="w-full border mb-3 p-2 rounded flex justify-center gap-2 text-green-700 border-green-600 hover:bg-green-50 transition">
+                    <span className="w-5 h-5"><Icon name="Download" /></span> הורד CSV (אקסל)
+                  </button>
+                  <div className="relative">
+                    <input type="file" ref={fileInputRef} accept=".csv" onChange={importFromCSV} className="hidden" />
+                    <button onClick={() => fileInputRef.current.click()} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg flex items-center justify-center gap-2 transition">
+                      <span className="w-5 h-5"><Icon name="Upload" /></span> טען מחירון חדש (CSV)
+                    </button>
+                  </div>
+
+                  <hr className="my-4 border-gray-200" />
+
+                  <div className="bg-orange-50 p-4 rounded-lg border border-orange-200">
+                    <h4 className="font-bold text-orange-800 text-sm mb-2 flex items-center gap-2">
+                      <span className="w-4 h-4"><Icon name="AlertCircle" /></span> שמירת אפליקציה ניידת
+                    </h4>
+                    <p className="text-xs text-orange-700 mb-3">
+                      פעולה זו תוריד קובץ חדש למחשב שלך, שבו הלוגו והפרטים שלך צרובים כברירת מחדל.
+                      שלח את הקובץ הזה ללקוחות או פתח אותו במחשב אחר.
+                    </p>
+                    <button onClick={handleSavePortableFile} className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-2 px-4 rounded flex items-center justify-center gap-2 transition text-sm">
+                      <span className="w-5 h-5"><Icon name="FileDown" /></span> שמור קובץ מעודכן
+                    </button>
+                  </div>
+                </div>
+                <button onClick={() => setShowCatalogManager(false)} className="mt-6 text-gray-500 w-full underline text-sm">סגור</button>
+              </div>
+            </div>
+          )}
+
+          <main className="max-w-4xl mx-auto p-4 md:p-6 flex flex-col md:flex-row gap-6">
+            <div className="flex-1 space-y-6 no-print">
+              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                <h2 className="text-lg font-semibold mb-4 text-blue-800 flex items-center gap-2">
+                  <Icon name="Plus" size={18} /> הוספת פריט להצעה
+                </h2>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">חיפוש במחירון</label>
+                    <div className="flex gap-2">
+                      <input type="text" className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="חפש קטגוריה / פריט / סוג..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                      <button type="button" onClick={() => setSearchTerm("")} className="px-3 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50">נקה</button>
+                    </div>
+                    {search && (
+                      <div className="mt-1 text-xs text-gray-500">נמצאו {filteredCategoryKeys.length} קטגוריות תואמות</div>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">קטגוריה</label>
+                    {isNewCategory ? (
+                      <div className="flex gap-2">
+                        <input type="text" className="w-full p-2.5 border border-blue-400 rounded-lg bg-blue-50 focus:ring-2 focus:ring-blue-500" placeholder="הקלד שם קטגוריה..." value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} autoFocus />
+                        <button onClick={() => setIsNewCategory(false)} className="text-red-500 hover:bg-red-50 p-2 rounded"><Icon name="Trash2" /></button>
+                      </div>
+                    ) : (
+                      <select className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" value={selectedCategory} onChange={handleCategoryChange}>
+                        <option value="">בחר קטגוריה...</option>
+                        {filteredCategoryKeys.map((key) => (
+                          <option key={key} value={key}>{catalog[key].label}</option>
+                        ))}
+                        <option value="NEW_CATEGORY" className="font-bold text-blue-600 bg-blue-50">+ קטגוריה חדשה (הקלדה ידנית)</option>
+                      </select>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">פריט</label>
+                    {isNewItem ? (
+                      <div className="flex gap-2">
+                        <input type="text" className="w-full p-2.5 border border-blue-400 rounded-lg bg-blue-50" placeholder="הקלד שם פריט..." value={newItemName} onChange={(e) => setNewItemName(e.target.value)} />
+                        {!isNewCategory && (
+                          <button onClick={() => { setIsNewItem(false); setSelectedItem(null); }} className="text-red-500 hover:bg-red-50 p-2 rounded"><Icon name="Trash2" /></button>
+                        )}
+                      </div>
+                    ) : (
+                      <select className="w-full p-2.5 border border-gray-300 rounded-lg disabled:bg-gray-100" value={selectedItem ? selectedItem.id : ""} onChange={handleItemChange} disabled={!selectedCategory || isNewCategory}>
+                        <option value="">בחר פריט...</option>
+                        {currentCategory && filteredItems.map((item) => (
+                          <option key={item.id} value={item.id}>{item.name}</option>
+                        ))}
+                        <option value="NEW_ITEM" className="font-bold text-blue-600 bg-blue-50">+ פריט חדש (הקלדה ידנית)</option>
+                      </select>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">סוג / וריאציה</label>
+                    {isNewVariation ? (
+                      <div className="flex gap-2">
+                        <input type="text" className="w-full p-2.5 border border-blue-400 rounded-lg bg-blue-50" placeholder="תיאור (למשל: סוג א', גוון...)" value={newVariationName} onChange={(e) => setNewVariationName(e.target.value)} />
+                        {!isNewItem && !isNewCategory && (
+                          <button onClick={() => { setIsNewVariation(false); setSelectedVariation(null); }} className="text-red-500 hover:bg-red-50 p-2 rounded"><Icon name="Trash2" /></button>
+                        )}
+                      </div>
+                    ) : (
+                      <select className="w-full p-2.5 border border-gray-300 rounded-lg disabled:bg-gray-100" value={selectedVariation ? selectedVariation.name : ""} onChange={handleVariationChange} disabled={!selectedItem || isNewItem}>
+                        <option value="">בחר סוג...</option>
+                        {selectedItem && selectedItem.variations && selectedItem.variations.map((v, idx) => (
+                          <option key={idx} value={v.name}>{v.name} (בסיס: ₪{v.price})</option>
+                        ))}
+                        <option value="NEW_VARIATION" className="font-bold text-blue-600 bg-blue-50">+ סוג חדש / אחר (הקלדה)</option>
+                      </select>
+                    )}
+                  </div>
+
+                  {isNewItem && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">יחידת מידה</label>
+                      <select className="w-full p-2 border border-gray-300 rounded" value={newItemUnit} onChange={(e) => setNewItemUnit(e.target.value)}>
+                        <option value="יח'">יחידה (יח')</option>
+                        <option value="מטר">מטר אורך (מ"א)</option>
+                        <option value='מ"ר'>מטר רבוע (מ"ר)</option>
+                        <option value='מ"ק'>מטר מעוקב (קוב)</option>
+                        <option value="קומפלט">קומפלט</option>
+                        <option value="יום">יום עבודה</option>
+                        <option value="שעה">שעה</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">מחיר ליחידה (₪)</label>
+                      <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg" value={customPrice} onChange={(e) => setCustomPrice(e.target.value)} placeholder={selectedVariation && !isNewVariation ? `מחירון: ${selectedVariation.price}` : "0"} />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">כמות</label>
+                      <input type="number" className="w-full p-2.5 border border-gray-300 rounded-lg" value={quantity} min="0.1" step="0.1" onChange={(e) => setQuantity(e.target.value)} />
+                    </div>
+                  </div>
+
+                  <button onClick={addItemToQuote} disabled={!canAdd()} className={`w-full font-bold py-3 rounded-lg shadow transition flex justify-center items-center gap-2 ${canAdd() ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}>
+                    <Icon name="Plus" size={20} /> הוסף להצעה
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                <h3 className="text-md font-semibold mb-3 text-gray-800">פרטי לקוח</h3>
+                <div className="space-y-3">
+                  <input type="text" placeholder="שם הלקוח" className="w-full p-2 border border-gray-300 rounded" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
+                  <input type="text" placeholder="כתובת הפרויקט" className="w-full p-2 border border-gray-300 rounded" value={projectAddress} onChange={(e) => setProjectAddress(e.target.value)} />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex-[1.5]">
+              <div className="bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden min-h-[500px] flex flex-col relative">
+                <div className="bg-gray-800 text-white p-6">
+                  <div className="flex justify-between items-start">
+                    <div className="flex gap-4 items-center">
+                      <div className="bg-white p-2 rounded-lg text-blue-900 w-16 h-16 flex items-center justify-center overflow-hidden">
+                        {branding.logoUrl ? (
+                          <img src={branding.logoUrl} alt="Logo" className="w-full h-full object-contain" />
+                        ) : (
+                          <Icon name="Hammer" size={32} />
+                        )}
+                      </div>
+                      <div>
+                        <h2 className="text-xl font-bold">{branding.companyName}</h2>
+                        <div className="text-sm text-gray-300 flex flex-col gap-0.5 mt-1">
+                          {branding.phone && <div className="flex items-center gap-1"><Icon name="Phone" /> {branding.phone}</div>}
+                          {branding.email && <div className="flex items-center gap-1"><Icon name="Mail" /> {branding.email}</div>}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-left">
+                      <div className="text-sm opacity-70 mb-2">הצעת מחיר</div>
+                      <div className="font-bold text-lg">{customerName || "שם הלקוח"}</div>
+                      <div className="text-sm">{projectAddress || "כתובת"}</div>
+                      <div className="text-xs mt-2 opacity-60">{new Date().toLocaleDateString('he-IL')}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-4 flex-grow">
+                  {quoteItems.length === 0 ? (
+                    <div className="text-center text-gray-400 py-10 flex flex-col items-center">
+                      <div className="w-12 h-12 text-gray-300 mb-2"><Icon name="FileText" size={48} /></div>
+                      <p>עדיין אין פריטים בהצעה.</p>
+                      <p className="text-sm">הוסף פריטים מהטופס מצד ימין.</p>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm text-right">
+                        <thead className="text-gray-500 border-b-2 border-gray-100">
+                          <tr>
+                            <th className="pb-3 font-semibold">תיאור</th>
+                            <th className="pb-3 font-semibold text-center">כמות</th>
+                            <th className="pb-3 font-semibold text-left pl-4">מחיר יח'</th>
+                            <th className="pb-3 font-semibold text-left pl-4">סה"כ</th>
+                            <th className="pb-3 font-semibold w-10 no-print"></th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-50">
+                          {quoteItems.map((item) => (
+                            <tr key={item.id} className="group hover:bg-gray-50 transition">
+                              <td className="py-3 pr-2">
+                                <div className="font-bold text-gray-800">{item.itemName}</div>
+                                <div className="text-gray-500 text-xs">{item.category} | {item.variation}</div>
+                              </td>
+                              <td className="py-3 text-center">
+                                <span className="font-medium">{item.quantity}</span> <span className="text-xs text-gray-400 mr-1">{item.unit}</span>
+                              </td>
+                              <td className="py-3 text-left pl-4">₪{item.price.toLocaleString()}</td>
+                              <td className="py-3 text-left pl-4 font-medium text-gray-900">₪{(item.price * item.quantity).toLocaleString()}</td>
+                              <td className="py-3 text-center no-print">
+                                <button onClick={() => removeItem(item.id)} className="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition p-1"><Icon name="Trash2" /></button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-gray-50 p-6 border-t border-gray-200">
+                  <div className="flex justify-between items-end mb-6">
+                    <div className="text-gray-500 text-xs max-w-[50%]">
+                      * המחירים אינם כוללים מע"מ אלא אם צוין אחרת.
+                      <br />* תוקף ההצעה 14 יום.
+                      <br />* {branding.rightsText} - {branding.creatorName}
+                    </div>
+                    <div className="text-left">
+                      <div className="text-sm text-gray-600 mb-1">סה"כ לפני מע"מ</div>
+                      <div className="text-3xl font-bold text-blue-800">₪{calculateTotal().toLocaleString()}</div>
+                      <div className="text-sm text-gray-500 mt-1">כולל מע"מ: ₪{(calculateTotal() * 1.17).toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 no-print">
+                    <button onClick={handleCopyWhatsApp} disabled={quoteItems.length === 0} className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white py-2 rounded-lg transition disabled:opacity-50">
+                      <Icon name="Share2" size={18} /> העתק לוואטסאפ
+                    </button>
+                    <button onClick={handlePrint} disabled={quoteItems.length === 0} className="flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-900 text-white py-2 rounded-lg transition disabled:opacity-50">
+                      <Icon name="Printer" size={18} /> הדפס / שמור כ-PDF
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
